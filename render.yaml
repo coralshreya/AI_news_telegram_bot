@@ -1,0 +1,26 @@
+services:
+  - type: worker
+    name: ai-news-telegram-bot
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm start
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: RSS_FEED_URL
+        value: https://news.google.com/rss/search?q=artificial+intelligence&hl=en-IN&gl=IN&ceid=IN:en
+      - key: MAX_ARTICLES
+        value: "5"
+      - key: CRON_SCHEDULE
+        value: "0 9 * * *"
+      - key: TIMEZONE
+        value: Asia/Kolkata
+      - key: DATA_DIR
+        value: /var/data/ai-news-bot
+    disk:
+      name: bot-data
+      mountPath: /var/data/ai-news-bot
+      sizeGB: 1

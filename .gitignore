@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Environment variables (contains secret tokens)
+.env
+.env.*
+!.env.example
+
+# Temporary atomic-write files and runtime state
+*.tmp
+data/bot-state.json
+
+# Logs
+*.log

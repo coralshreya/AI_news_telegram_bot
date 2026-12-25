@@ -1,0 +1,30 @@
+{
+  "name": "ai-news-telegram-bot",
+  "version": "1.0.0",
+  "description": "A modular, beginner-friendly Node.js bot that fetches the latest AI news from Google News RSS and sends daily updates to Telegram.",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "run-now": "node src/index.js --run-now",
+    "test": "node --test test/bot.test.js"
+  },
+  "keywords": [
+    "ai",
+    "news",
+    "telegram",
+    "bot",
+    "rss",
+    "cron"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "node-cron": "^4.6.2",
+    "node-telegram-bot-api": "^2.5.0",
+    "rss-parser": "^3.13.0"
+  }
+}
