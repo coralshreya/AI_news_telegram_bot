@@ -18,10 +18,7 @@ const {
   startScheduler,
 } = require('./scheduler');
 
-/**
- * Ensures required environment variables are set and not left as placeholders.
- * @returns {{token: string, chatId: string}}
- */
+// Make sure Telegram credentials are filled in before starting
 function loadCredentials() {
   const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
   const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
@@ -41,9 +38,6 @@ function loadCredentials() {
   return { token, chatId };
 }
 
-/**
- * Logs whether AI summaries are active without ever printing API keys.
- */
 function logSummarizerStatus() {
   const config = getSummarizerConfig();
   if (config.enabled) {
@@ -60,7 +54,7 @@ async function main() {
   const cronSchedule = (process.env.CRON_SCHEDULE || DEFAULT_CRON_SCHEDULE).trim();
   const timezone = (process.env.TIMEZONE || DEFAULT_TIMEZONE).trim();
 
-  // Prevent unhandled async rejections from crashing the long-running bot process.
+  // Log unexpected async errors instead of crashing the bot
   process.on('unhandledRejection', (reason) => {
     const message = reason && reason.message ? reason.message : String(reason);
     console.error('Unhandled promise rejection:', sanitizeErrorMessage(message, token));
@@ -68,7 +62,7 @@ async function main() {
 
   logSummarizerStatus();
 
-  // One-time immediate delivery mode: node src/index.js --run-now
+  // Quick one-time send: node src/index.js --run-now
   if (process.argv.includes('--run-now')) {
     const api = createTelegramClient(token);
     console.log('Running one-time news delivery (--run-now)...');
@@ -84,7 +78,7 @@ async function main() {
     return;
   }
 
-  // Full bot mode: daily 9:00 AM IST scheduler + interactive /start, /help, /latest, /topic commands.
+  // Normal mode: daily cron job + bot command polling
   const bot = createTelegramBot(token);
 
   setupBotCommands(bot, {
@@ -145,7 +139,6 @@ async function main() {
   await registerBotCommands(bot, token);
   console.log('AI News Telegram Bot is live! Listening for /start, /help, /latest, and /topic...');
 
-  // Long-polling stays active until stop() is called and auto-retries transient network errors.
   await bot.startPolling();
 }
 

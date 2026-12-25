@@ -17,11 +17,7 @@ const PRESET_TOPICS = [
   'Space Tech',
 ];
 
-/**
- * Escapes HTML special characters so headlines and summaries never break Telegram formatting.
- * @param {string} text
- * @returns {string}
- */
+// Escape HTML chars so weird symbols in headlines don't break Telegram parsing
 function escapeHtml(text) {
   return String(text || '')
     .replace(/&/g, '&amp;')
@@ -30,12 +26,7 @@ function escapeHtml(text) {
     .replace(/"/g, '&quot;');
 }
 
-/**
- * Redacts the bot token from error text so credentials are never leaked in logs.
- * @param {string} message
- * @param {string} [token]
- * @returns {string}
- */
+// Mask bot token before printing any error to the console
 function sanitizeErrorMessage(message, token) {
   let safe = String(message || '');
   if (token && String(token).trim()) {
@@ -44,12 +35,6 @@ function sanitizeErrorMessage(message, token) {
   return safe.replace(/\/bot\d+:[A-Za-z0-9_-]+/g, '/bot[REDACTED]');
 }
 
-/**
- * Formats Telegram API/network errors into clear, safe messages.
- * @param {unknown} error
- * @param {string} [token]
- * @returns {string}
- */
 function formatTelegramError(error, token) {
   if (error instanceof TelegramApiError) {
     const code = error.errorCode ? ` (${error.errorCode})` : '';
@@ -65,12 +50,6 @@ function formatTelegramError(error, token) {
   return sanitizeErrorMessage(`Telegram error: ${message}`, token);
 }
 
-/**
- * Formats an article publication date in IST for display in Telegram messages.
- * @param {string} [pubDate]
- * @param {string} [timezone]
- * @returns {string}
- */
 function formatArticleDate(pubDate, timezone = 'Asia/Kolkata') {
   if (!pubDate) return '';
   const parsed = new Date(pubDate);
@@ -84,10 +63,7 @@ function formatArticleDate(pubDate, timezone = 'Asia/Kolkata') {
   }).format(parsed);
 }
 
-/**
- * Builds an inline keyboard with preset news topics (2 buttons per row).
- * @returns {object}
- */
+// 2 topic buttons per row for /topic menu
 function buildTopicKeyboard() {
   const kb = new InlineKeyboardBuilder();
   PRESET_TOPICS.forEach((topic, idx) => {
@@ -99,12 +75,7 @@ function buildTopicKeyboard() {
   return kb.build();
 }
 
-/**
- * Creates a Telegram Bot API client (send-only, no polling required).
- * Uses node-telegram-bot-api v2's `Api` class.
- * @param {string} token
- * @returns {Api}
- */
+// Send-only client used for --run-now
 function createTelegramClient(token) {
   if (!token || !String(token).trim()) {
     throw new Error('TELEGRAM_BOT_TOKEN is missing. Please add it to your .env file.');
@@ -113,12 +84,7 @@ function createTelegramClient(token) {
   return new Api(String(token).trim());
 }
 
-/**
- * Creates a Telegram Bot instance capable of receiving commands via polling.
- * Uses node-telegram-bot-api v2's `Bot` class.
- * @param {string} token
- * @returns {Bot}
- */
+// Full bot instance used for polling commands
 function createTelegramBot(token) {
   if (!token || !String(token).trim()) {
     throw new Error('TELEGRAM_BOT_TOKEN is missing. Please add it to your .env file.');
@@ -127,15 +93,7 @@ function createTelegramBot(token) {
   return new Bot(String(token).trim());
 }
 
-/**
- * Formats articles into HTML message chunks that fit Telegram's 4096-character limit.
- * @param {Array<{title: string, link: string, pubDate?: string, source?: string, summary?: string}>} articles
- * @param {object} [options]
- * @param {string} [options.timezone]
- * @param {string} [options.heading]
- * @param {string} [options.topic]
- * @returns {string[]}
- */
+// Build HTML message chunks that stay under Telegram's 4096-char limit
 function formatNewsMessages(articles, options = {}) {
   const timezone = options.timezone || 'Asia/Kolkata';
   const heading = options.heading || 'Daily AI News Update';
@@ -176,18 +134,6 @@ function formatNewsMessages(articles, options = {}) {
   return chunks;
 }
 
-/**
- * Sends a digest of news articles to the configured Telegram chat.
- * @param {Api} api
- * @param {string|number} chatId
- * @param {Array<{title: string, link: string, pubDate?: string, source?: string, summary?: string}>} articles
- * @param {object} [options]
- * @param {string} [options.timezone]
- * @param {string} [options.heading]
- * @param {string} [options.topic]
- * @param {string} [options.token] - Used only to redact credentials from error messages.
- * @returns {Promise<void>}
- */
 async function sendNewsDigest(api, chatId, articles, options = {}) {
   if (!chatId || !String(chatId).trim()) {
     throw new Error('TELEGRAM_CHAT_ID is missing. Please add it to your .env file.');
@@ -213,12 +159,7 @@ async function sendNewsDigest(api, chatId, articles, options = {}) {
   }
 }
 
-/**
- * Registers the bot's command menu so users see /start, /help, /latest, and /topic in Telegram.
- * @param {Bot} bot
- * @param {string} [token]
- * @returns {Promise<void>}
- */
+// Register commands so they show up in Telegram's "/" menu
 async function registerBotCommands(bot, token) {
   try {
     await bot.api.setMyCommands({
@@ -234,18 +175,7 @@ async function registerBotCommands(bot, token) {
   }
 }
 
-/**
- * Wires up /start, /help, /latest, /topic commands, inline topic buttons, and a safe error boundary.
- * @param {Bot} bot
- * @param {object} options
- * @param {string} options.chatId - Authorized Telegram chat ID for updates and topic changes.
- * @param {string} [options.token] - Used only to redact secrets in logs.
- * @param {() => Promise<{status: string, sentCount: number, topic?: string}>} options.onLatest
- * @param {() => Promise<string>} [options.onGetTopic]
- * @param {(topic: string) => Promise<string>} [options.onSetTopic]
- * @param {() => Promise<string>} [options.onResetTopic]
- * @returns {void}
- */
+// Hook up /start, /help, /latest, /topic and preset button clicks
 function setupBotCommands(
   bot,
   { chatId, token, onLatest, onGetTopic, onSetTopic, onResetTopic }

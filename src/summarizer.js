@@ -3,12 +3,7 @@ const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 const REQUEST_TIMEOUT_MS = 20000;
 const MAX_SUMMARY_LENGTH = 260;
 
-/**
- * Redacts an API key from error text so credentials are never printed in logs.
- * @param {string} message
- * @param {string} [apiKey]
- * @returns {string}
- */
+// Hide API keys if they ever show up inside an error message
 function redactApiKey(message, apiKey) {
   let safe = String(message || '');
   if (apiKey && String(apiKey).trim()) {
@@ -17,12 +12,7 @@ function redactApiKey(message, apiKey) {
   return safe;
 }
 
-/**
- * Determines which AI summarizer provider is active based on environment variables.
- * Never logs or exposes the API key.
- * @param {object} [env]
- * @returns {{enabled: boolean, provider?: 'gemini'|'openai', apiKey?: string, model?: string}}
- */
+// Check .env to see if Gemini or OpenAI summaries are enabled
 function getSummarizerConfig(env = process.env) {
   const flag = String(env.AI_SUMMARY_ENABLED ?? 'true').trim().toLowerCase();
   if (flag === 'false' || flag === '0' || flag === 'no') {
@@ -75,12 +65,7 @@ function getSummarizerConfig(env = process.env) {
   return { enabled: false };
 }
 
-/**
- * Builds the summarization prompt for a batch of news articles.
- * Instructs the model to rely only on the provided text and never invent facts.
- * @param {Array<{title: string, source?: string, snippet?: string}>} articles
- * @returns {string}
- */
+// Ask the model to return all summaries in one JSON response
 function buildSummaryPrompt(articles) {
   const payload = articles.map((article, i) => ({
     index: i + 1,
@@ -102,25 +87,19 @@ function buildSummaryPrompt(articles) {
   ].join('\n');
 }
 
-/**
- * Extracts and validates the JSON summary array from raw LLM text output.
- * @param {string} rawText
- * @returns {Map<number, string>}
- */
 function parseSummaryResponse(rawText) {
   const map = new Map();
   if (!rawText || !String(rawText).trim()) {
     return map;
   }
 
-  // Strip optional markdown code fences like ```json ... ```
+  // Strip ```json fences if the model wrapped the output
   let cleaned = String(rawText).trim();
   const fenceMatch = cleaned.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
   if (fenceMatch) {
     cleaned = fenceMatch[1].trim();
   }
 
-  // Extract array substring if extra prose surrounds the JSON.
   const start = cleaned.indexOf('[');
   const end = cleaned.lastIndexOf(']');
   if (start === -1 || end === -1 || end <= start) {
@@ -149,13 +128,6 @@ function parseSummaryResponse(rawText) {
   return map;
 }
 
-/**
- * Calls fetch with an automatic AbortController timeout.
- * @param {string} url
- * @param {object} options
- * @param {typeof fetch} [fetchImpl]
- * @returns {Promise<Response>}
- */
 async function fetchWithTimeout(url, options, fetchImpl = fetch) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -166,13 +138,6 @@ async function fetchWithTimeout(url, options, fetchImpl = fetch) {
   }
 }
 
-/**
- * Summarizes a batch of articles using the Gemini REST API.
- * @param {Array} articles
- * @param {{apiKey: string, model?: string}} config
- * @param {typeof fetch} [fetchImpl]
- * @returns {Promise<Map<number, string>>}
- */
 async function summarizeWithGemini(articles, { apiKey, model = DEFAULT_GEMINI_MODEL }, fetchImpl = fetch) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const response = await fetchWithTimeout(
@@ -211,13 +176,6 @@ async function summarizeWithGemini(articles, { apiKey, model = DEFAULT_GEMINI_MO
   return parseSummaryResponse(rawText);
 }
 
-/**
- * Summarizes a batch of articles using the OpenAI Chat Completions REST API.
- * @param {Array} articles
- * @param {{apiKey: string, model?: string}} config
- * @param {typeof fetch} [fetchImpl]
- * @returns {Promise<Map<number, string>>}
- */
 async function summarizeWithOpenAI(articles, { apiKey, model = DEFAULT_OPENAI_MODEL }, fetchImpl = fetch) {
   const response = await fetchWithTimeout(
     'https://api.openai.com/v1/chat/completions',
@@ -259,15 +217,7 @@ async function summarizeWithOpenAI(articles, { apiKey, model = DEFAULT_OPENAI_MO
   return parseSummaryResponse(rawText);
 }
 
-/**
- * Attaches short AI summaries to articles when an AI API key is configured.
- * Gracefully returns original articles without summaries if disabled or if an error occurs.
- * @param {Array<{title: string, link: string, pubDate?: string, source?: string, snippet?: string}>} articles
- * @param {object} [options]
- * @param {object} [options.config] - Override getSummarizerConfig() (useful for testing).
- * @param {typeof fetch} [options.fetchImpl] - Override fetch (useful for testing).
- * @returns {Promise<Array>}
- */
+// Add short summaries if a key is set; otherwise just return articles as-is
 async function summarizeArticles(articles, options = {}) {
   if (!Array.isArray(articles) || articles.length === 0) {
     return articles;

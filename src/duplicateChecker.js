@@ -1,6 +1,7 @@
 const fs = require('fs/promises');
 const path = require('path');
 
+// Allow overriding data dir on cloud hosts with a mounted volume
 const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.join(__dirname, '..', 'data');
@@ -8,12 +9,7 @@ const STORAGE_PATH = path.join(DATA_DIR, 'sent-articles.json');
 const STATE_PATH = path.join(DATA_DIR, 'bot-state.json');
 const MAX_STORED_ARTICLES = 500;
 
-/**
- * Writes JSON safely using a temp file and rename so crashes never corrupt stored data.
- * @param {string} filePath
- * @param {unknown} data
- * @returns {Promise<void>}
- */
+// Write to a temp file first, then rename, so a crash won't corrupt the JSON
 async function writeJsonAtomically(filePath, data) {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
@@ -21,11 +17,7 @@ async function writeJsonAtomically(filePath, data) {
   await fs.rename(tempPath, filePath);
 }
 
-/**
- * Loads the list of previously sent articles from persistent JSON storage.
- * @param {string} [storagePath]
- * @returns {Promise<Array<{id: string, title?: string, link?: string, pubDate?: string, sentAt?: string} | string>>}
- */
+// Read saved articles from disk (return [] if file doesn't exist yet)
 async function loadSentArticles(storagePath = STORAGE_PATH) {
   try {
     const content = await fs.readFile(storagePath, 'utf8');
@@ -46,11 +38,7 @@ async function loadSentArticles(storagePath = STORAGE_PATH) {
   }
 }
 
-/**
- * Builds Sets of already-sent IDs and links for fast duplicate lookups.
- * @param {Array} sentRecords
- * @returns {{sentIds: Set<string>, sentLinks: Set<string>}}
- */
+// Put sent IDs and links into Sets so lookup is fast
 function buildLookupSets(sentRecords) {
   const sentIds = new Set();
   const sentLinks = new Set();
@@ -74,12 +62,7 @@ function buildLookupSets(sentRecords) {
   return { sentIds, sentLinks };
 }
 
-/**
- * Filters out articles that have already been sent (or repeated in this batch).
- * @param {Array<{id: string, title: string, link: string, pubDate?: string}>} articles
- * @param {string} [storagePath]
- * @returns {Promise<Array<{id: string, title: string, link: string, pubDate?: string}>>}
- */
+// Return only articles we haven't sent before
 async function filterNewArticles(articles, storagePath = STORAGE_PATH) {
   const sentRecords = await loadSentArticles(storagePath);
   const { sentIds, sentLinks } = buildLookupSets(sentRecords);
@@ -102,12 +85,7 @@ async function filterNewArticles(articles, storagePath = STORAGE_PATH) {
   return uniqueNewArticles;
 }
 
-/**
- * Saves newly sent articles to persistent JSON storage.
- * @param {Array<{id: string, title: string, link: string, pubDate?: string}>} articles
- * @param {string} [storagePath]
- * @returns {Promise<void>}
- */
+// Append newly sent articles to sent-articles.json
 async function markArticlesAsSent(articles, storagePath = STORAGE_PATH) {
   if (!Array.isArray(articles) || articles.length === 0) {
     return;
@@ -138,16 +116,12 @@ async function markArticlesAsSent(articles, storagePath = STORAGE_PATH) {
     if (link) sentLinks.add(link);
   }
 
-  // Keep only the most recent entries so the JSON file stays compact.
+  // Keep only the latest 500 so the file doesn't grow forever
   const trimmed = updated.slice(-MAX_STORED_ARTICLES);
   await writeJsonAtomically(storagePath, trimmed);
 }
 
-/**
- * Reads persistent scheduler state (for example, the last completed daily run date).
- * @param {string} [statePath]
- * @returns {Promise<{lastDailyRunDate?: string}>}
- */
+// Stores small bot settings like chosen topic and last daily run date
 async function loadBotState(statePath = STATE_PATH) {
   try {
     const content = await fs.readFile(statePath, 'utf8');
@@ -165,12 +139,6 @@ async function loadBotState(statePath = STATE_PATH) {
   }
 }
 
-/**
- * Saves persistent scheduler state atomically.
- * @param {object} state
- * @param {string} [statePath]
- * @returns {Promise<void>}
- */
 async function saveBotState(state, statePath = STATE_PATH) {
   await writeJsonAtomically(statePath, state);
 }

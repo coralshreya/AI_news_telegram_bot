@@ -11,11 +11,7 @@ const parser = new Parser({
   },
 });
 
-/**
- * Cleans a user-supplied topic query string.
- * @param {string} rawTopic
- * @returns {string}
- */
+// Clean up user input for /topic (trim spaces and cap length)
 function normalizeTopic(rawTopic) {
   const cleaned = String(rawTopic || '')
     .replace(/\s+/g, ' ')
@@ -28,23 +24,14 @@ function normalizeTopic(rawTopic) {
   return cleaned.slice(0, MAX_TOPIC_LENGTH).trim();
 }
 
-/**
- * Builds a Google News RSS search URL for any topic.
- * @param {string} topic
- * @returns {string}
- */
+// Build a Google News RSS URL for whatever topic the user picked
 function buildGoogleNewsRssUrl(topic = DEFAULT_TOPIC) {
   const safeTopic = normalizeTopic(topic) || DEFAULT_TOPIC;
   const query = encodeURIComponent(safeTopic);
   return `https://news.google.com/rss/search?q=${query}&hl=en-IN&gl=IN&ceid=IN:en`;
 }
 
-/**
- * Strips basic HTML tags and decodes common entities from an RSS snippet.
- * @param {string} rawText
- * @param {string} title
- * @returns {string}
- */
+// Strip HTML tags/entities from RSS description snippets
 function extractSnippet(rawText, title) {
   if (!rawText) return '';
   const plain = String(rawText)
@@ -60,7 +47,7 @@ function extractSnippet(rawText, title) {
 
   if (!plain) return '';
 
-  // Avoid passing a snippet that merely repeats the exact headline.
+  // Skip snippet if it just repeats the headline
   const normalizedTitle = String(title || '').replace(/\s+/g, ' ').trim().toLowerCase();
   if (plain.toLowerCase() === normalizedTitle) {
     return '';
@@ -69,20 +56,10 @@ function extractSnippet(rawText, title) {
   return plain.slice(0, 400);
 }
 
-/**
- * Extracts a clean, unique identifier for an RSS item.
- * @param {object} item
- * @returns {string}
- */
 function getArticleId(item) {
   return String(item.guid || item.link || item.title || '').trim();
 }
 
-/**
- * Extracts the source name if Google News provides one.
- * @param {object} item
- * @returns {string}
- */
 function getSourceName(item) {
   if (!item.source) return '';
   if (typeof item.source === 'string') return item.source.trim();
@@ -90,12 +67,7 @@ function getSourceName(item) {
   return '';
 }
 
-/**
- * Converts low-level RSS/network errors into clear, user-friendly messages.
- * @param {Error} error
- * @param {string} feedUrl
- * @returns {Error}
- */
+// Turn network/RSS errors into readable messages
 function formatFetchError(error, feedUrl) {
   const code = error && error.code ? String(error.code) : '';
   const message = error && error.message ? error.message : String(error);
@@ -115,11 +87,7 @@ function formatFetchError(error, feedUrl) {
   return new Error(`Failed to fetch or parse RSS feed: ${message}`);
 }
 
-/**
- * Normalizes raw RSS feed items into clean article objects, skipping invalid or duplicate entries.
- * @param {Array<object>} rawItems
- * @returns {Array<{id: string, title: string, link: string, pubDate: string, source: string, snippet: string}>}
- */
+// Filter out broken entries and duplicates within the same feed response
 function normalizeFeedItems(rawItems) {
   if (!Array.isArray(rawItems)) {
     return [];
@@ -138,7 +106,6 @@ function normalizeFeedItems(rawItems) {
     const link = String(item.link || '').trim();
     const id = getArticleId(item);
 
-    // Skip incomplete entries or duplicates within the same RSS response.
     if (!title || !link || !id || seenIds.has(id) || seenLinks.has(link)) {
       continue;
     }
@@ -158,13 +125,7 @@ function normalizeFeedItems(rawItems) {
   return articles;
 }
 
-/**
- * Fetches and parses the latest news from Google News RSS.
- * @param {string} [feedUrl] - Optional custom RSS feed URL.
- * @param {object} [options]
- * @param {object} [options.rssParser] - Optional parser override (useful for testing).
- * @returns {Promise<Array<{id: string, title: string, link: string, pubDate: string, source: string, snippet: string}>>}
- */
+// Fetch latest news from Google News RSS
 async function fetchAINews(feedUrl = DEFAULT_RSS_FEED_URL, options = {}) {
   const activeParser = options.rssParser || parser;
   let feed;

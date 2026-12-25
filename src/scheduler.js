@@ -20,14 +20,10 @@ const DEFAULT_CRON_SCHEDULE = '0 9 * * *';
 const DEFAULT_TIMEZONE = 'Asia/Kolkata';
 const DEFAULT_MAX_ARTICLES = 5;
 
-// In-process lock so scheduled 9 AM runs and manual /latest calls never race.
+// Stop /latest and the 9 AM cron job from running at the exact same time
 let isJobRunning = false;
 
-/**
- * Parses and validates the target number of headlines to send (minimum 5).
- * @param {string|number|undefined} value
- * @returns {number}
- */
+// Always send at least 5 articles
 function resolveMaxArticles(value) {
   const parsed = Number.parseInt(String(value ?? ''), 10);
   if (Number.isInteger(parsed) && parsed >= 5) {
@@ -36,12 +32,7 @@ function resolveMaxArticles(value) {
   return DEFAULT_MAX_ARTICLES;
 }
 
-/**
- * Returns a YYYY-MM-DD date string in the given IANA timezone.
- * @param {Date} [date]
- * @param {string} [timezone]
- * @returns {string}
- */
+// Get date as YYYY-MM-DD in IST for tracking daily runs
 function getDateKey(date = new Date(), timezone = DEFAULT_TIMEZONE) {
   return new Intl.DateTimeFormat('en-CA', {
     year: 'numeric',
@@ -51,11 +42,6 @@ function getDateKey(date = new Date(), timezone = DEFAULT_TIMEZONE) {
   }).format(date);
 }
 
-/**
- * Formats the current timestamp for readable terminal logs.
- * @param {string} [timezone]
- * @returns {string}
- */
 function logTimestamp(timezone = DEFAULT_TIMEZONE) {
   return new Intl.DateTimeFormat('en-IN', {
     dateStyle: 'short',
@@ -65,12 +51,7 @@ function logTimestamp(timezone = DEFAULT_TIMEZONE) {
   }).format(new Date());
 }
 
-/**
- * Resolves the active topic and RSS URL from persisted bot state or env defaults.
- * @param {object} state
- * @param {string} fallbackFeedUrl
- * @returns {{topic: string, feedUrl: string}}
- */
+// Use the saved /topic if set, otherwise fall back to .env RSS_FEED_URL
 function resolveActiveFeed(state, fallbackFeedUrl = DEFAULT_RSS_FEED_URL) {
   if (state && typeof state.topic === 'string' && state.topic.trim()) {
     const topic = state.topic.trim();
@@ -86,24 +67,7 @@ function resolveActiveFeed(state, fallbackFeedUrl = DEFAULT_RSS_FEED_URL) {
   };
 }
 
-/**
- * Runs one complete cycle: fetch news -> remove duplicates -> summarize -> send to Telegram -> save sent IDs.
- * @param {object} config
- * @param {import('node-telegram-bot-api').Api} config.bot
- * @param {string} config.chatId
- * @param {string} [config.token] - Used only to redact secrets in error logs.
- * @param {string} [config.rssFeedUrl]
- * @param {number} [config.maxArticles]
- * @param {string} [config.timezone]
- * @param {string} [config.heading]
- * @param {boolean} [config.isScheduled]
- * @param {string} [config.storagePath]
- * @param {string} [config.statePath]
- * @param {Function} [config.fetchFn] - Optional override for testing.
- * @param {Function} [config.summarizeFn] - Optional override for testing.
- * @param {Function} [config.sendFn] - Optional override for testing.
- * @returns {Promise<{status: string, sentCount: number, articles: Array, topic?: string}>}
- */
+// Main job: fetch -> dedupe -> summarize -> send -> save
 async function runNewsJob({
   bot,
   chatId,
@@ -130,6 +94,7 @@ async function runNewsJob({
     const todayKey = getDateKey(new Date(), timezone);
     const state = await loadBotState(statePath);
 
+    // Don't double-send if the bot restarts right after the 9 AM update
     if (isScheduled && state.lastDailyRunDate === todayKey) {
       console.log(
         `[${logTimestamp(timezone)}] Daily update already sent for ${todayKey}. Skipping duplicate scheduled run.`
@@ -162,10 +127,10 @@ async function runNewsJob({
       );
     }
 
-    // Generate short AI summaries only for the selected articles (gracefully skips if no API key).
+    // Only summarize the articles we're actually sending
     const articlesToSend = await summarizeFn(selectedArticles, { topic, timezone });
 
-    // Send to Telegram first, and persist only after confirmed delivery.
+    // Send first and only save IDs after Telegram succeeds
     const isDefaultTopic = topic.toLowerCase() === DEFAULT_TOPIC;
     const messageHeading =
       isDefaultTopic && heading === 'Daily News Update' ? 'Daily AI News Update' : heading;
@@ -192,20 +157,7 @@ async function runNewsJob({
   }
 }
 
-/**
- * Starts the daily cron scheduler for 9:00 AM IST (or configured schedule/timezone).
- * @param {object} config
- * @param {import('node-telegram-bot-api').Api} config.bot
- * @param {string} config.chatId
- * @param {string} [config.token]
- * @param {string} [config.rssFeedUrl]
- * @param {number} [config.maxArticles]
- * @param {string} [config.cronSchedule]
- * @param {string} [config.timezone]
- * @param {string} [config.storagePath]
- * @param {string} [config.statePath]
- * @returns {import('node-cron').ScheduledTask}
- */
+// Schedule daily delivery (default: 9:00 AM IST)
 function startScheduler({
   bot,
   chatId,
