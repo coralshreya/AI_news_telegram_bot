@@ -1,3 +1,4 @@
+const http = require('http');
 require('dotenv').config();
 
 const { DEFAULT_TOPIC, DEFAULT_RSS_FEED_URL, normalizeTopic } = require('./newsFetcher');
@@ -45,6 +46,20 @@ function logSummarizerStatus() {
   } else {
     console.log('AI summaries disabled (add GEMINI_API_KEY or OPENAI_API_KEY to .env to enable).');
   }
+}
+
+// Tiny HTTP server so free web hosts (like Render Free) keep the bot running
+function startHealthServer(port) {
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('AI News Telegram Bot is running');
+  });
+
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`Health check server listening on port ${port}.`);
+  });
+
+  return server;
 }
 
 async function main() {
@@ -125,10 +140,16 @@ async function main() {
     timezone,
   });
 
+  const healthPort = process.env.PORT ? Number.parseInt(process.env.PORT, 10) : 0;
+  const healthServer = healthPort > 0 ? startHealthServer(healthPort) : null;
+
   const shutdown = async () => {
     console.log('\nStopping AI News Telegram Bot...');
     task.destroy();
     bot.stop();
+    if (healthServer) {
+      healthServer.close();
+    }
     await bot.close().catch(() => {});
     process.exit(0);
   };
